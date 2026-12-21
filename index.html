@@ -50,8 +50,34 @@
       height: 100%;
       height: 100dvh;
       overflow: hidden;
-      background: #000000;
-      transition: background 0.6s ease;
+      background:
+        radial-gradient(ellipse 68% 58% at 50% 44%, rgba(36, 22, 48, 0.58) 0%, rgba(16, 15, 30, 0.72) 48%, rgba(6, 7, 15, 0.96) 100%),
+        linear-gradient(180deg, #0b1020 0%, #090814 54%, #05050b 100%);
+      transition: background 0.8s ease;
+    }
+
+    /* Peaceful twilight aurora & soft bokeh mist behind the bouquet (low-luminance so flowers pop!) */
+    #stage::before {
+      content: "";
+      position: absolute;
+      inset: -12%;
+      pointer-events: none;
+      background:
+        radial-gradient(circle at 28% 26%, rgba(56, 118, 172, 0.11) 0%, transparent 42%),
+        radial-gradient(circle at 74% 32%, rgba(138, 62, 108, 0.11) 0%, transparent 45%),
+        radial-gradient(circle at 50% 78%, rgba(34, 78, 76, 0.09) 0%, transparent 48%);
+      filter: blur(28px);
+      animation: peaceful-drift 22s ease-in-out infinite alternate;
+      z-index: 0;
+    }
+
+    @keyframes peaceful-drift {
+      0% {
+        transform: translate3d(-1.5%, -1%, 0) scale(1);
+      }
+      100% {
+        transform: translate3d(1.5%, 1.2%, 0) scale(1.05);
+      }
     }
 
     #stage::after {
@@ -59,11 +85,13 @@
       position: absolute;
       inset: 0;
       pointer-events: none;
-      background: radial-gradient(circle at 50% 45%, transparent 58%, rgba(0, 0, 0, 0.45) 100%);
+      background: radial-gradient(circle at 50% 45%, transparent 52%, rgba(3, 4, 9, 0.58) 100%);
       z-index: 5;
     }
 
     #viewport-canvas {
+      position: relative;
+      z-index: 1;
       display: block;
       width: 100%;
       height: 100%;
@@ -516,12 +544,14 @@
       }
 
       #btn-pause span,
+      #btn-sound span,
       #btn-reset-cam span,
       #btn-settings span {
         display: none;
       }
 
       #btn-pause,
+      #btn-sound,
       #btn-reset-cam,
       #btn-settings {
         width: 38px;
@@ -649,6 +679,15 @@
           <span id="label-pause">Pause</span>
         </button>
 
+        <button id="btn-sound" type="button" class="btn btn-active" aria-pressed="true" title="Toggle peaceful ambient soundscape">
+          <svg id="icon-sound" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+            <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+          </svg>
+          <span id="label-sound">Sound On</span>
+        </button>
+
         <button id="btn-reset-cam" type="button" class="btn hidden" title="Return to smooth auto-orbit camera">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <circle cx="12" cy="12" r="3"/>
@@ -687,8 +726,8 @@
           <span>Render Style</span>
         </div>
         <div class="seg-group" id="style-group">
-          <button type="button" class="seg-btn active" data-style="ascii">Crisp ASCII</button>
-          <button type="button" class="seg-btn" data-style="silk">Silk Petals</button>
+          <button type="button" class="seg-btn" data-style="ascii">Crisp ASCII</button>
+          <button type="button" class="seg-btn active" data-style="silk">Silk Petals</button>
           <button type="button" class="seg-btn" data-style="hybrid">Luminous</button>
         </div>
       </div>
@@ -780,6 +819,20 @@
           </label>
         </div>
         <div class="toggle-row">
+          <span>Falling Petals &amp; Dewdrops</span>
+          <label class="switch">
+            <input type="checkbox" id="chk-petals" checked />
+            <span class="slider-toggle"></span>
+          </label>
+        </div>
+        <div class="toggle-row">
+          <span>Peaceful Soundscape</span>
+          <label class="switch">
+            <input type="checkbox" id="chk-sound" checked />
+            <span class="slider-toggle"></span>
+          </label>
+        </div>
+        <div class="toggle-row">
           <span>Breathing Camera Zoom</span>
           <label class="switch">
             <input type="checkbox" id="chk-breathe" checked />
@@ -797,7 +850,7 @@
       'use strict';
 
       const canvas = document.getElementById('viewport-canvas');
-      const ctx = canvas.getContext('2d', { alpha: false });
+      const ctx = canvas.getContext('2d', { alpha: true });
       const glowCanvas = document.getElementById('glow-canvas');
       const glowCtx = glowCanvas.getContext('2d');
       const stage = document.getElementById('stage');
@@ -806,6 +859,9 @@
       const btnPause = document.getElementById('btn-pause');
       const labelPause = document.getElementById('label-pause');
       const iconPause = document.getElementById('icon-pause');
+      const btnSound = document.getElementById('btn-sound');
+      const labelSound = document.getElementById('label-sound');
+      const iconSound = document.getElementById('icon-sound');
       const btnResetCam = document.getElementById('btn-reset-cam');
       const btnSettings = document.getElementById('btn-settings');
       const settingsPanel = document.getElementById('settings-panel');
@@ -845,17 +901,17 @@
         [0.18, 0.55, 0.55, 0.18]
       ];
 
-      // Color Palettes for instant floral re-theming
+      // Color Palettes for instant floral re-theming (with peaceful, low-luminance night-garden backdrops so flowers stay sharp & vibrant)
       const PALETTES = {
         stargazer: {
-          bg: '#000000',
+          bg: 'radial-gradient(ellipse 68% 58% at 50% 44%, rgba(38, 22, 52, 0.56) 0%, rgba(15, 16, 32, 0.78) 52%, rgba(6, 7, 15, 0.98) 100%), linear-gradient(180deg, #0b1122 0%, #090815 55%, #05050b 100%)',
           dot: '#fb7185',
           transform(r, g, b, mat) {
             return [r, g, b];
           }
         },
         sakura: {
-          bg: '#040205',
+          bg: 'radial-gradient(ellipse 68% 58% at 50% 44%, rgba(44, 24, 48, 0.54) 0%, rgba(18, 14, 28, 0.78) 52%, rgba(7, 6, 14, 0.98) 100%), linear-gradient(180deg, #0f0d1e 0%, #0a0814 55%, #05040a 100%)',
           dot: '#f9a8d4',
           transform(r, g, b, mat) {
             if (mat === 2) return [r * 0.95, g * 1.06, b * 1.08];
@@ -868,7 +924,7 @@
           }
         },
         moonlight: {
-          bg: '#02040a',
+          bg: 'radial-gradient(ellipse 68% 58% at 50% 44%, rgba(20, 38, 64, 0.56) 0%, rgba(10, 18, 34, 0.78) 52%, rgba(4, 8, 16, 0.98) 100%), linear-gradient(180deg, #071224 0%, #050b18 55%, #03060e 100%)',
           dot: '#38bdf8',
           transform(r, g, b, mat) {
             if (mat === 2) return [r * 0.7, g * 1.05, b * 1.25];
@@ -880,7 +936,7 @@
           }
         },
         golden: {
-          bg: '#050301',
+          bg: 'radial-gradient(ellipse 68% 58% at 50% 44%, rgba(44, 30, 22, 0.52) 0%, rgba(18, 15, 22, 0.78) 52%, rgba(7, 6, 11, 0.98) 100%), linear-gradient(180deg, #12101a 0%, #0b0910 55%, #050408 100%)',
           dot: '#fbbf24',
           transform(r, g, b, mat) {
             if (mat === 2) return [r * 1.12, g * 1.05, b * 0.82];
@@ -1685,8 +1741,318 @@
       const ambientDust = buildAmbientDust();
       const trailParticles = [];
 
+      // F. MORNING DEWDROPS ON LILY TIPS & GENTLY FALLING 3D LOOSE PETALS
+      const dewdrops = (function buildDewdrops() {
+        const rand = mulberry32(887766);
+        const list = [];
+        const n = bouquetCloud.count;
+        // Sample real outer petal positions near the upper stargazer lilies & upper roses so dewdrops sit naturally on petal surfaces!
+        for (let i = 0; i < n; i += 19) {
+          if (bouquetCloud.mat[i] !== 1) continue;
+          const py = bouquetCloud.y[i];
+          if (py < 0.42) continue;
+          const distDome = Math.hypot(
+            bouquetCloud.x[i] - DOME_CENTER[0],
+            py - DOME_CENTER[1],
+            bouquetCloud.z[i] - DOME_CENTER[2]
+          );
+          // Favor outer/tip petals of lilies & crown roses
+          if (distDome < 1.22 || rand() > 0.36) continue;
+          list.push({
+            idx: i,
+            phase: rand() * TAU,
+            speed: 1.4 + rand() * 2.1,
+            lift: 0.014 + rand() * 0.012
+          });
+          if (list.length >= 165) break;
+        }
+        return list;
+      })();
+
+      // 14 sculpted 3D cupped loose sakura/rose petals that drift, tumble, and flutter gently downward from the bouquet
+      const PETAL_LOCAL_PTS = (function () {
+        const pts = [];
+        for (let s = 0; s <= 1.001; s += 0.25) {
+          const hw = 0.068 * Math.sin(Math.max(0.08, s) * Math.PI) + 0.012;
+          for (let u = -1; u <= 1.001; u += 0.5) {
+            const lx = u * hw;
+            const lz = (s - 0.5) * 0.145;
+            const ly = (u * u * 0.022) - s * s * 0.018;
+            const edge = Math.max(Math.abs(u), s);
+            pts.push({ lx, ly, lz, edge });
+          }
+        }
+        return pts;
+      })();
+
+      const fallingPetals = (function initFallingPetals() {
+        const rand = mulberry32(515151);
+        const arr = [];
+        for (let i = 0; i < 16; i++) {
+          arr.push(spawnFallingPetal(rand, true));
+        }
+        return arr;
+      })();
+
+      function spawnFallingPetal(randFn, initialSpread) {
+        const r = randFn || Math.random;
+        const ang = r() * TAU;
+        const rad = 0.35 + r() * 1.28;
+        const startY = 0.35 + r() * 1.15;
+        // Soft sakura blush, rose-pink, or warm cream-rose tint
+        const shadePick = r();
+        let baseR = 252, baseG = 148, baseB = 184;
+        if (shadePick < 0.34) {
+          baseR = 236; baseG = 74; baseB = 118;
+        } else if (shadePick > 0.72) {
+          baseR = 255; baseG = 216; baseB = 228;
+        }
+        return {
+          baseX: Math.cos(ang) * rad,
+          baseZ: Math.sin(ang) * rad,
+          y: initialSpread ? lerp(-2.6, startY, r()) : startY,
+          fallSpeed: 0.19 + r() * 0.14,
+          swayAmp: 0.18 + r() * 0.22,
+          swayFreq: 0.85 + r() * 0.65,
+          swayPhase: r() * TAU,
+          driftX: (r() - 0.5) * 0.09,
+          driftZ: (r() - 0.5) * 0.09,
+          rotX: r() * TAU,
+          rotY: r() * TAU,
+          rotZ: r() * TAU,
+          spinX: (r() - 0.5) * 1.7,
+          spinY: (r() - 0.5) * 1.4,
+          spinZ: (r() - 0.5) * 1.6,
+          r: baseR,
+          g: baseG,
+          b: baseB
+        };
+      }
+
+      // G. PEACEFUL ACOUSTIC GARDEN SOUNDSCAPE (Web Audio API — Warm Harp & Gentle Acoustic Piano, Zero Creepy Drones/Detune)
+      const soundscape = (function createPeacefulSoundscape() {
+        let audioCtx = null;
+        let masterGain = null;
+        let dryBus = null;
+        let started = false;
+        let seqTimer = null;
+        let stepIdx = 0;
+
+        // Bright, sunny, heartwarming G-Major / C-Major acoustic harp & soft felt-piano lullaby!
+        // Pure consonance (G -> D/F# -> Em7 -> Cmaj7), zero detuning, zero eerie pitch-gliding drones.
+        const PROGRESSION = [
+          // Bar 1: Warm G Major9 (G3, D4, G4, A4, B4, D5)
+          { bass: 196.00, notes: [293.66, 392.00, 440.00, 493.88, 587.33, 493.88, 440.00, 392.00] },
+          // Bar 2: Gentle D add4 / F# (F#3, D4, F#4, G4, A4, D5)
+          { bass: 185.00, notes: [293.66, 369.99, 392.00, 440.00, 587.33, 440.00, 392.00, 369.99] },
+          // Bar 3: Tender C Major9 (C3, E4, G4, B4, D5, G5)
+          { bass: 130.81, notes: [329.63, 392.00, 493.88, 587.33, 783.99, 587.33, 493.88, 392.00] },
+          // Bar 4: Peaceful G6 / D (D3, D4, G4, B4, E5, D5)
+          { bass: 146.83, notes: [293.66, 392.00, 493.88, 659.25, 587.33, 493.88, 392.00, 293.66] }
+        ];
+
+        function ensureContext() {
+          if (audioCtx) return audioCtx;
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return null;
+          audioCtx = new AC();
+
+          masterGain = audioCtx.createGain();
+          masterGain.gain.value = 0.0001;
+
+          // Subtle, natural room warmth (short clean acoustic reflection, no spooky feedback loops)
+          const warmthFilter = audioCtx.createBiquadFilter();
+          warmthFilter.type = 'lowpass';
+          warmthFilter.frequency.value = 2600;
+          warmthFilter.Q.value = 0.5;
+
+          const roomDelay1 = audioCtx.createDelay(0.6);
+          const roomDelay2 = audioCtx.createDelay(0.6);
+          roomDelay1.delayTime.value = 0.19;
+          roomDelay2.delayTime.value = 0.31;
+
+          const roomGain1 = audioCtx.createGain();
+          const roomGain2 = audioCtx.createGain();
+          roomGain1.gain.value = 0.16;
+          roomGain2.gain.value = 0.10;
+
+          dryBus = audioCtx.createGain();
+          dryBus.gain.value = 0.85;
+
+          dryBus.connect(warmthFilter);
+          dryBus.connect(roomDelay1);
+          dryBus.connect(roomDelay2);
+          roomDelay1.connect(roomGain1);
+          roomDelay2.connect(roomGain2);
+          roomGain1.connect(warmthFilter);
+          roomGain2.connect(warmthFilter);
+
+          warmthFilter.connect(masterGain);
+          masterGain.connect(audioCtx.destination);
+
+          // Soft, barely-audible sunny morning breeze rustle (pink-filtered gentle air, very soothing)
+          const bufLen = audioCtx.sampleRate * 3;
+          const noiseBuf = audioCtx.createBuffer(1, bufLen, audioCtx.sampleRate);
+          const out = noiseBuf.getChannelData(0);
+          let b0 = 0, b1 = 0, b2 = 0;
+          for (let i = 0; i < bufLen; i++) {
+            const white = Math.random() * 2 - 1;
+            b0 = 0.997 * b0 + white * 0.029;
+            b1 = 0.985 * b1 + white * 0.032;
+            b2 = 0.950 * b2 + white * 0.048;
+            out[i] = (b0 + b1 + b2) * 0.12;
+          }
+          const breezeSrc = audioCtx.createBufferSource();
+          breezeSrc.buffer = noiseBuf;
+          breezeSrc.loop = true;
+
+          const breezeFilter = audioCtx.createBiquadFilter();
+          breezeFilter.type = 'bandpass';
+          breezeFilter.frequency.value = 480;
+          breezeFilter.Q.value = 0.7;
+
+          const breezeGain = audioCtx.createGain();
+          breezeGain.gain.value = 0.018;
+
+          breezeSrc.connect(breezeFilter);
+          breezeFilter.connect(breezeGain);
+          breezeGain.connect(masterGain);
+          breezeSrc.start();
+
+          started = true;
+          scheduleLoop();
+          return audioCtx;
+        }
+
+        // Warm Plucked Concert Harp / Felt Acoustic Piano Note (Crisp gentle pluck, natural decay, zero eerie vibrato)
+        function playAcousticPluck(freq, delaySec, velocity, durationSec) {
+          if (!audioCtx || audioCtx.state !== 'running' || !settings.soundOn || state.paused) return;
+          const t0 = audioCtx.currentTime + (delaySec || 0);
+          const dur = durationSec || 2.4;
+          const peak = velocity || 0.055;
+
+          // Fundamental + soft warm 2nd & 3rd harmonics (gives natural wooden harp / felt-piano timbre)
+          const osc1 = audioCtx.createOscillator();
+          const osc2 = audioCtx.createOscillator();
+          const noteFilter = audioCtx.createBiquadFilter();
+          const noteGain = audioCtx.createGain();
+          const harmGain = audioCtx.createGain();
+
+          osc1.type = 'triangle';
+          osc1.frequency.setValueAtTime(freq, t0);
+
+          osc2.type = 'sine';
+          osc2.frequency.setValueAtTime(freq * 2.0, t0);
+
+          // Gentle plucked string brightness envelope that softens immediately into warm wood tone
+          noteFilter.type = 'lowpass';
+          noteFilter.frequency.setValueAtTime(Math.min(3200, freq * 4.5), t0);
+          noteFilter.frequency.exponentialRampToValueAtTime(Math.max(420, freq * 1.4), t0 + dur * 0.65);
+
+          harmGain.gain.setValueAtTime(0.18, t0);
+          harmGain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.35);
+
+          noteGain.gain.setValueAtTime(0.0001, t0);
+          noteGain.gain.linearRampToValueAtTime(peak, t0 + 0.018);
+          noteGain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+
+          osc1.connect(noteFilter);
+          osc2.connect(harmGain);
+          harmGain.connect(noteFilter);
+          noteFilter.connect(noteGain);
+          noteGain.connect(dryBus);
+
+          osc1.start(t0);
+          osc2.start(t0);
+          osc1.stop(t0 + dur + 0.05);
+          osc2.stop(t0 + dur + 0.05);
+        }
+
+        function scheduleLoop() {
+          if (seqTimer) clearInterval(seqTimer);
+          stepIdx = 0;
+          // Gentle ~108 BPM eighth-note harp arpeggio (550ms per note) — soothing, melodic, heartwarming
+          seqTimer = setInterval(() => {
+            if (!audioCtx || audioCtx.state !== 'running' || !settings.soundOn || state.paused) return;
+
+            const barIdx = Math.floor(stepIdx / 8) % PROGRESSION.length;
+            const beatInBar = stepIdx % 8;
+            const bar = PROGRESSION[barIdx];
+
+            // Warm soft root bass note at the start of each bar
+            if (beatInBar === 0) {
+              playAcousticPluck(bar.bass, 0, 0.062, 3.6);
+            }
+
+            // Delicate harp melody arpeggio note with natural human timing & soft dynamics
+            const noteFreq = bar.notes[beatInBar];
+            const humanJitter = Math.random() * 0.018;
+            const accent = (beatInBar === 0 || beatInBar === 4) ? 0.048 : 0.034;
+            playAcousticPluck(noteFreq, humanJitter, accent, 2.3);
+
+            // Occasional sweet high octave harmonic sparkle on beat 4
+            if (beatInBar === 4 && Math.random() < 0.55) {
+              playAcousticPluck(noteFreq * 2.0, 0.05, 0.018, 1.8);
+            }
+
+            stepIdx = (stepIdx + 1) % (PROGRESSION.length * 8);
+          }, 540);
+        }
+
+        function syncGain() {
+          if (!audioCtx || !masterGain) return;
+          const shouldPlay = settings.soundOn && !state.paused;
+          const now = audioCtx.currentTime;
+          masterGain.gain.cancelScheduledValues(now);
+          masterGain.gain.setValueAtTime(Math.max(0.0001, masterGain.gain.value), now);
+          if (shouldPlay) {
+            if (audioCtx.state === 'suspended') {
+              audioCtx.resume().catch(() => {});
+            }
+            masterGain.gain.exponentialRampToValueAtTime(0.75, now + 0.45);
+          } else {
+            masterGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.28);
+          }
+        }
+
+        function unlockAndSync() {
+          if (!settings.soundOn) {
+            syncGain();
+            return;
+          }
+          const ctxInstance = ensureContext();
+          if (!ctxInstance) return;
+          if (ctxInstance.state === 'suspended') {
+            ctxInstance.resume().then(() => {
+              syncGain();
+            }).catch(() => {});
+          } else {
+            syncGain();
+          }
+        }
+
+        function playBloomArpeggio() {
+          unlockAndSync();
+          if (!audioCtx || audioCtx.state !== 'running' || !settings.soundOn) return;
+          // Joyful warm G-major harp glissando when Replay Bloom is clicked!
+          const gliss = [392.00, 440.00, 493.88, 587.33, 659.25, 783.99];
+          for (let i = 0; i < gliss.length; i++) {
+            playAcousticPluck(gliss[i], i * 0.085, 0.038, 2.1);
+          }
+        }
+
+        return {
+          unlockAndSync,
+          syncGain,
+          playBloomArpeggio,
+          isRunning() {
+            return Boolean(started && audioCtx && audioCtx.state === 'running');
+          }
+        };
+      })();
+
       const DEFAULTS = {
-        renderStyle: 'ascii', // 'ascii' | 'silk' | 'hybrid'
+        renderStyle: 'silk', // 'ascii' | 'silk' | 'hybrid'
         palette: 'stargazer',
         cellSize: window.innerWidth <= 560 ? 4 : 5,
         glow: 25,
@@ -1695,6 +2061,8 @@
         swayAmount: 0.7,
         showButterfly: true,
         showDust: true,
+        showPetalsAndDew: true,
+        soundOn: true,
         breathingZoom: true
       };
 
@@ -2394,11 +2762,158 @@
           }
         }
 
+        // PASS 3B: MORNING DEWDROPS ON LILY TIPS & GENTLY FALLING 3D LOOSE PETALS
+        if (settings.showPetalsAndDew) {
+          // 1) Sparkling morning-dew glints perched on stargazer lily tips & upper rose petals (especially luminous during close-up zoom!)
+          const closeGlintBoost = smoothstep(5.4, 2.4, cam.dist);
+          for (let dIdx = 0; dIdx < dewdrops.length; dIdx++) {
+            const dew = dewdrops[dIdx];
+            const bi = dew.idx;
+            if (bloomT < bRevArr[bi] + 0.78) continue;
+
+            // Shimmer linked to both time and camera orbit angle so dewdrops catch the light realistically!
+            const specWave = Math.sin(orbitT * dew.speed + dew.phase + cam.camX * 2.1 + cam.camZ * 1.7);
+            const glintThreshold = lerp(0.58, 0.12, closeGlintBoost);
+            if (specWave < glintThreshold) continue;
+
+            const intensity = smoothstep(glintThreshold, 1.0, specWave);
+            let px = bxArr[bi] + bnxArr[bi] * dew.lift;
+            let py = byArr[bi] + Math.abs(bnyArr[bi]) * dew.lift + 0.008;
+            let pz = bzArr[bi] + bnzArr[bi] * dew.lift;
+
+            if (swayAmp > 0.0001) {
+              const ph = bPhaseArr[bi];
+              const heightWeight = clamp((byArr[bi] + 1.55) * 0.36, 0, 1.2);
+              px += Math.sin(orbitT * 1.25 + ph) * swayAmp * heightWeight;
+              pz += Math.cos(orbitT * 1.05 + ph * 0.7) * swayAmp * 0.75 * heightWeight;
+              py += Math.sin(orbitT * 1.6 + ph * 1.3) * swayAmp * 0.35;
+            }
+
+            const vx = px - cam.camX;
+            const vy = py - cam.camY;
+            const vz = pz - cam.camZ;
+            const cz = vx * cam.fx + vy * cam.fy + vz * cam.fz;
+            if (cz < 0.30) continue;
+
+            const cx = vx * cam.rx + vy * cam.ry + vz * cam.rz;
+            const cy = vx * cam.ux + vy * cam.uy + vz * cam.uz;
+            const invZ = focalPx / cz;
+            const col = Math.floor(halfCols + cx * invZ * invCellW);
+            const row = Math.floor(halfRows - cy * invZ * invCellH);
+            if (col < 1 || col >= cols - 1 || row < 1 || row >= rows - 1) continue;
+
+            // Prismatic crystal-aqua / diamond-white morning dewdrop
+            const dr = clamp(Math.round(lerp(185, 255, intensity)), 0, 255);
+            const dg = clamp(Math.round(lerp(232, 255, intensity)), 0, 255);
+            const db = 255;
+            const dlum = clamp(Math.round(6 + intensity * 5), 6, 11);
+
+            splatCell(col, row, cz - 0.035, dr, dg, db, dlum, 0);
+            // Tiny star-glint cross on brightest dewdrops during close-up dive!
+            if (closeGlintBoost > 0.25 && intensity > 0.72) {
+              const haloR = Math.round(dr * 0.65);
+              const haloG = Math.round(dg * 0.78);
+              splatCell(col - 1, row, cz - 0.02, haloR, haloG, 255, 4, 0);
+              splatCell(col + 1, row, cz - 0.02, haloR, haloG, 255, 4, 0);
+              splatCell(col, row - 1, cz - 0.02, haloR, haloG, 255, 4, 0);
+              splatCell(col, row + 1, cz - 0.02, haloR, haloG, 255, 4, 0);
+            }
+          }
+
+          // 2) Gently falling loose sakura & rose petals drifting downward from the bouquet in 3D space
+          if (bloomT > 2.2) {
+            const petalFadeIn = smoothstep(2.2, 4.0, bloomT);
+            for (let pIdx = 0; pIdx < fallingPetals.length; pIdx++) {
+              const fp = fallingPetals[pIdx];
+              if (!state.paused) {
+                fp.y -= fp.fallSpeed * dt;
+                fp.baseX += fp.driftX * dt;
+                fp.baseZ += fp.driftZ * dt;
+                fp.rotX += fp.spinX * dt;
+                fp.rotY += fp.spinY * dt;
+                fp.rotZ += fp.spinZ * dt;
+                if (fp.y < -2.85) {
+                  Object.assign(fp, spawnFallingPetal(Math.random, false));
+                }
+              }
+
+              // Soft fade near spawn inside bouquet crown and near bottom exit
+              const lifeAlpha =
+                smoothstep(-2.85, -2.25, fp.y) *
+                (1.0 - smoothstep(1.15, 1.55, fp.y)) *
+                petalFadeIn;
+              if (lifeAlpha < 0.08) continue;
+
+              const flutterX = Math.sin(orbitT * fp.swayFreq + fp.swayPhase) * fp.swayAmp;
+              const flutterZ = Math.cos(orbitT * fp.swayFreq * 0.82 + fp.swayPhase) * fp.swayAmp * 0.85;
+              const centerX = fp.baseX + flutterX;
+              const centerY = fp.y + Math.sin(orbitT * fp.swayFreq * 1.8 + fp.swayPhase) * 0.03;
+              const centerZ = fp.baseZ + flutterZ;
+
+              const cxRot = Math.cos(fp.rotX), sxRot = Math.sin(fp.rotX);
+              const cyRot = Math.cos(fp.rotY), syRot = Math.sin(fp.rotY);
+              const czRot = Math.cos(fp.rotZ), szRot = Math.sin(fp.rotZ);
+
+              // Rotate local petal normal (0, 1, 0) for soft two-sided lighting
+              const pnx = -szRot * cyRot + czRot * sxRot * syRot;
+              const pny = czRot * cxRot;
+              const pnz = szRot * syRot + czRot * sxRot * cyRot;
+              const pLight = (0.48 + 0.52 * Math.abs(pnx * keyX + pny * keyY + pnz * keyZ)) * lifeAlpha;
+
+              const [prBase, pgBase, pbBase] = pal.transform(
+                fp.r * pLight,
+                fp.g * pLight,
+                fp.b * pLight,
+                1
+              );
+
+              for (let k = 0; k < PETAL_LOCAL_PTS.length; k++) {
+                const pt = PETAL_LOCAL_PTS[k];
+                // Z -> X -> Y Euler rotation for graceful 3D petal tumbling
+                const x1 = pt.lx * czRot - pt.ly * szRot;
+                const y1 = pt.lx * szRot + pt.ly * czRot;
+                const z1 = pt.lz;
+
+                const y2 = y1 * cxRot - z1 * sxRot;
+                const z2 = y1 * sxRot + z1 * cxRot;
+
+                const wx = centerX + (x1 * cyRot + z2 * syRot);
+                const wy = centerY + y2;
+                const wz = centerZ + (-x1 * syRot + z2 * cyRot);
+
+                const vx = wx - cam.camX;
+                const vy = wy - cam.camY;
+                const vz = wz - cam.camZ;
+                const cz = vx * cam.fx + vy * cam.fy + vz * cam.fz;
+                if (cz < 0.35) continue;
+
+                const cx = vx * cam.rx + vy * cam.ry + vz * cam.rz;
+                const cy = vx * cam.ux + vy * cam.uy + vz * cam.uz;
+                const invZ = focalPx / cz;
+                const col = Math.floor(halfCols + cx * invZ * invCellW);
+                const row = Math.floor(halfRows - cy * invZ * invCellH);
+                if (col < 0 || col >= cols || row < 0 || row >= rows) continue;
+
+                const edgeTint = 1.0 + 0.22 * pt.edge;
+                const fog = smoothstep(DEPTH_FOG_NEAR, DEPTH_FOG_FAR, cz);
+                const atten = lerp(1.1, 0.5, fog);
+                const cr = clamp(Math.round(prBase * edgeTint * atten), 0, 255);
+                const cg = clamp(Math.round(pgBase * edgeTint * atten), 0, 255);
+                const cb = clamp(Math.round(pbBase * edgeTint * atten), 0, 255);
+                const luma = (0.299 * cr + 0.587 * cg + 0.114 * cb) / 255;
+                const lum = clamp(Math.round(3 + luma * 7), 2, 10);
+
+                splatCell(col, row, cz, cr, cg, cb, lum, cz < 3.6 ? 1 : 0);
+              }
+            }
+          }
+        }
+
         // PASS 4: RASTERIZE Z-BUFFER INTO CRISP ASCII, SILK PETALS, OR LUMINOUS HYBRID
         const data = state.imgData.data;
         const data32 = new Uint32Array(data.buffer);
-        // Subtle deep velvet background #050408
-        data32.fill(0xff080405);
+        // Clear to transparent so the peaceful twilight night-garden backdrop shines softly behind the bouquet!
+        data32.fill(0x00000000);
 
         const rBuf = state.rBuf;
         const gBuf = state.gBuf;
@@ -2438,10 +2953,11 @@
                   data[off] = Math.min(255, (r * w) | 0);
                   data[off + 1] = Math.min(255, (g * w) | 0);
                   data[off + 2] = Math.min(255, (b * w) | 0);
+                  data[off + 3] = 255;
                 }
               }
             } else {
-              // Crisp ASCII or Luminous Hybrid (ASCII + rich petal cushion)
+              // Crisp ASCII or Luminous Hybrid (ASCII + rich petal cushion so background never bleeds through petals)
               const bitmap = GLYPH_BITMAPS[lum];
               const fillRatio = style === 'hybrid' ? 0.52 : (lum >= 4 ? 0.30 : 0);
               const bgR = (r * fillRatio) | 0;
@@ -2458,10 +2974,12 @@
                     data[off] = r;
                     data[off + 1] = g;
                     data[off + 2] = b;
+                    data[off + 3] = 255;
                   } else if (fillRatio > 0) {
                     data[off] = bgR;
                     data[off + 1] = bgG;
                     data[off + 2] = bgB;
+                    data[off + 3] = 255;
                   }
                 }
               }
@@ -2516,6 +3034,20 @@
         iconPause.innerHTML = paused
           ? '<polygon points="6 4 20 12 6 20 6 4"/>'
           : '<rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/>';
+        soundscape.syncGain();
+      }
+
+      function setSoundUI(on) {
+        settings.soundOn = on;
+        btnSound.classList.toggle('btn-active', on);
+        btnSound.setAttribute('aria-pressed', String(on));
+        labelSound.textContent = on ? 'Sound On' : 'Muted';
+        iconSound.innerHTML = on
+          ? '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>'
+          : '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/>';
+        const chkSoundEl = document.getElementById('chk-sound');
+        if (chkSoundEl) chkSoundEl.checked = on;
+        soundscape.unlockAndSync();
       }
 
       // Replay Bloom Button -> Triggers the full choreographed butterfly + bouquet bloom + close-up dive sequence!
@@ -2528,10 +3060,15 @@
         if (state.paused) {
           setPausedUI(false);
         }
+        soundscape.playBloomArpeggio();
       });
 
       btnPause.addEventListener('click', () => {
         setPausedUI(!state.paused);
+      });
+
+      btnSound.addEventListener('click', () => {
+        setSoundUI(!settings.soundOn);
       });
 
       btnResetCam.addEventListener('click', () => {
@@ -2578,6 +3115,8 @@
       const valSway = document.getElementById('val-sway');
       const chkButterfly = document.getElementById('chk-butterfly');
       const chkDust = document.getElementById('chk-dust');
+      const chkPetals = document.getElementById('chk-petals');
+      const chkSound = document.getElementById('chk-sound');
       const chkBreathe = document.getElementById('chk-breathe');
 
       function densityLabel(px) {
@@ -2615,6 +3154,8 @@
 
         chkButterfly.checked = settings.showButterfly;
         chkDust.checked = settings.showDust;
+        chkPetals.checked = settings.showPetalsAndDew;
+        setSoundUI(settings.soundOn);
         chkBreathe.checked = settings.breathingZoom;
 
         canvas.style.imageRendering = settings.renderStyle === 'ascii' ? 'pixelated' : 'auto';
@@ -2669,9 +3210,29 @@
         settings.showDust = chkDust.checked;
       });
 
+      chkPetals.addEventListener('change', () => {
+        settings.showPetalsAndDew = chkPetals.checked;
+      });
+
+      chkSound.addEventListener('change', () => {
+        setSoundUI(chkSound.checked);
+      });
+
       chkBreathe.addEventListener('change', () => {
         settings.breathingZoom = chkBreathe.checked;
       });
+
+      // Automatically start / unlock Web Audio soundscape on load (where permitted) and on the very first tap/click/key anywhere
+      const unlockEvents = ['pointerdown', 'touchstart', 'keydown'];
+      function handleFirstGesture() {
+        if (settings.soundOn) {
+          soundscape.unlockAndSync();
+        }
+        if (soundscape.isRunning()) {
+          unlockEvents.forEach((ev) => window.removeEventListener(ev, handleFirstGesture, true));
+        }
+      }
+      unlockEvents.forEach((ev) => window.addEventListener(ev, handleFirstGesture, { capture: true, passive: true }));
 
       btnResetSettings.addEventListener('click', () => {
         const prevCell = settings.cellSize;
